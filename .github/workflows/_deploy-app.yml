@@ -36,6 +36,11 @@ jobs:
       - name: kubeconfig
         run: aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION"
 
+      # A server-side dry run creates nothing, so on a first deploy every namespaced
+      # object would fail with "namespace not found". Create the namespace first.
+      - name: Ensure namespace
+        run: kubectl apply -f k8s/app/base/namespace.yaml
+
       - name: Server-side dry run
         run: kubectl apply -k "k8s/app/overlays/${{ inputs.environment }}" --dry-run=server
 
