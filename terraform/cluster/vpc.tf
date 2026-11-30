@@ -4,7 +4,7 @@
 #   intra   /24  -> EKS control-plane ENIs (no internet route)
 module "vpc" {
   source  = "terraform-aws-modules/vpc/aws"
-  version = "~> 6.9"
+  version = "6.9.0"
 
   name = local.name
   cidr = var.vpc_cidr
@@ -45,7 +45,7 @@ module "vpc" {
 # S3 gateway endpoint is free and keeps ECR image-layer pulls off the NAT gateway.
 module "vpc_endpoints" {
   source  = "terraform-aws-modules/vpc/aws//modules/vpc-endpoints"
-  version = "~> 6.9"
+  version = "6.9.0"
 
   vpc_id = module.vpc.vpc_id
 

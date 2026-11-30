@@ -3,6 +3,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: redis
+  namespace: demo
   labels:
     app.kubernetes.io/name: redis
 spec:
@@ -19,13 +20,14 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 999
-        fsGroup: 999 # makes the mounted EBS volume writable by redis
+        runAsUser: 10999 # high UID: no overlap with host users
+        runAsGroup: 10999
+        fsGroup: 10999 # makes the mounted EBS volume writable by this UID
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: redis
-          image: redis:7.4-alpine
+          image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
           args: ["--appendonly", "yes", "--dir", "/data"]
           ports:
             - name: redis
@@ -40,6 +42,11 @@ spec:
             exec:
               command: ["redis-cli", "ping"]
             periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: redis
+            initialDelaySeconds: 15
+            periodSeconds: 10
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -62,6 +69,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: redis
+  namespace: demo
 spec:
   clusterIP: None
   selector:

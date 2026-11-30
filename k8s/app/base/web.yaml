@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: web
+  namespace: demo
   labels:
     app.kubernetes.io/name: web
 spec:
@@ -23,6 +24,8 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
+        runAsUser: 10101 # high UID: no overlap with host users
+        runAsGroup: 10101
         seccompProfile:
           type: RuntimeDefault
       topologySpreadConstraints:
@@ -34,7 +37,8 @@ spec:
               app.kubernetes.io/name: web
       containers:
         - name: web
-          image: nginxinc/nginx-unprivileged:1.27-alpine
+          # Pinned by digest: the tag can be re-pushed, the digest cannot.
+          image: nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
           ports:
             - name: http
               containerPort: 8080
@@ -73,6 +77,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: web
+  namespace: demo
 spec:
   selector:
     app.kubernetes.io/name: web
@@ -85,6 +90,7 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: web
+  namespace: demo
 spec:
   minAvailable: 1
   selector:
@@ -95,6 +101,7 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: web
+  namespace: demo
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
