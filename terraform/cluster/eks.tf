@@ -1,6 +1,6 @@
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
-  version = "~> 21.30"
+  version = "21.30.2"
 
   name               = local.name
   kubernetes_version = var.kubernetes_version
@@ -41,6 +41,7 @@ module "eks" {
     vpc-cni = {
       before_compute = true
       configuration_values = jsonencode({
+        enableNetworkPolicy = "true" # enforce Kubernetes NetworkPolicy in the VPC CNI
         env = {
           ENABLE_PREFIX_DELEGATION = "true" # ~110 pods per node instead of ~29
           WARM_PREFIX_TARGET       = "1"
@@ -153,7 +154,7 @@ locals {
 
 module "ebs_csi_pod_identity" {
   source  = "terraform-aws-modules/eks-pod-identity/aws"
-  version = "~> 2.11"
+  version = "2.11.0"
 
   name                      = "${local.name}-ebs-csi"
   attach_aws_ebs_csi_policy = true

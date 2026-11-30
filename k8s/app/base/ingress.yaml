@@ -3,6 +3,7 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: web
+  namespace: demo
   annotations:
     alb.ingress.kubernetes.io/scheme: internet-facing
     # "ip" targets route straight to pod IPs (VPC CNI), skipping the NodePort hop.

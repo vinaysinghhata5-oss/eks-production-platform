@@ -20,7 +20,7 @@ data "aws_eks_cluster" "this" {
 
 module "lb_controller_pod_identity" {
   source  = "terraform-aws-modules/eks-pod-identity/aws"
-  version = "~> 2.11"
+  version = "2.11.0"
 
   name                            = "${local.cluster_name}-aws-lbc"
   attach_aws_lb_controller_policy = true

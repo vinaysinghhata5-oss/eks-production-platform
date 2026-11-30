@@ -10,3 +10,4 @@ resources:
   - web.yaml
   - ingress.yaml
   - redis.yaml
+  - networkpolicy.yaml

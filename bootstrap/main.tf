@@ -20,10 +20,25 @@ locals {
 
 # ============================== Remote state ==============================
 
+data "aws_iam_policy_document" "state_key" {
+  # Account root = delegate access control to IAM policies (the CI roles' policies
+  # grant kms:Encrypt/Decrypt on this key). Same as the AWS default, but explicit.
+  statement {
+    sid       = "EnableIAMPolicies"
+    actions   = ["kms:*"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:${local.partition}:iam::${local.account_id}:root"]
+    }
+  }
+}
+
 resource "aws_kms_key" "state" {
   description             = "${var.project}: encrypts Terraform state"
   deletion_window_in_days = 30
   enable_key_rotation     = true
+  policy                  = data.aws_iam_policy_document.state_key.json
 }
 
 resource "aws_kms_alias" "state" {
