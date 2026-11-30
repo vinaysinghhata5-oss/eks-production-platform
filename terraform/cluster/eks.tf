@@ -23,9 +23,15 @@ module "eks" {
   cloudwatch_log_group_retention_in_days = var.cluster_log_retention_days
 
   # Access entries (API mode) replace the legacy aws-auth ConfigMap.
+  # Creator-based admin is OFF on purpose: the module resolves "creator" from the
+  # caller at PLAN time, and our saved plans are made by the read-only plan role.
+  # Cluster admin goes to the environment's apply role, by name.
   authentication_mode                      = "API"
-  enable_cluster_creator_admin_permissions = true
+  enable_cluster_creator_admin_permissions = false
   access_entries                           = local.access_entries
+
+  # Same reason: don't let "whoever ran plan" become the KMS key administrator.
+  kms_key_administrators = [local.deployer_role_arn]
 
   # Prod clusters cannot be deleted by accident.
   deletion_protection = var.environment == "prod"
@@ -101,8 +107,25 @@ module "eks" {
   }
 }
 
+data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
+
 locals {
+  # Created by bootstrap/: <project>-gha-apply-<env>. Runs every apply (CI).
+  deployer_role_arn = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:role/${var.project}-gha-apply-${var.environment}"
+
   access_entries = merge(
+    {
+      deployer = {
+        principal_arn = local.deployer_role_arn
+        policy_associations = {
+          admin = {
+            policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+            access_scope = { type = "cluster" }
+          }
+        }
+      }
+    },
     {
       for i, arn in var.cluster_admin_arns : "admin-${i}" => {
         principal_arn = arn
