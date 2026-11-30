@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (git-ignored values are fine to commit here; nothing is secret).
+project     = "eksprod"
+region      = "us-east-1"
+github_org  = "your-github-user"
+github_repo = "eks-production-platform"
+
+# Fill these if the repo uses immutable OIDC subjects:
+#   gh api repos/OWNER/REPO/actions/oidc/customization/sub
+# github_owner_id = "123456"
+# github_repo_id  = "987654"
+
+# The account already has token.actions.githubusercontent.com? Set false.
+create_github_oidc_provider = true

@@ -1,0 +1,55 @@
+# Merge to main => promote through environments:
+#   dev:  cluster -> addons -> app   (auto)
+#   prod: cluster -> addons -> app   (each apply waits for required reviewers)
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - "envs/**"
+      - "k8s/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+# Never run two deploys at once, never cancel one mid-apply (that can corrupt state).
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  dev-cluster:
+    uses: ./.github/workflows/_terraform.yml
+    with: { environment: dev, stack: cluster, apply: true }
+
+  dev-addons:
+    needs: dev-cluster
+    uses: ./.github/workflows/_terraform.yml
+    with: { environment: dev, stack: addons, apply: true }
+
+  dev-app:
+    needs: dev-addons
+    uses: ./.github/workflows/_deploy-app.yml
+    with: { environment: dev }
+
+  prod-cluster:
+    needs: dev-app
+    if: vars.PROD_ENABLED == 'true'
+    uses: ./.github/workflows/_terraform.yml
+    with: { environment: prod, stack: cluster, apply: true }
+
+  prod-addons:
+    needs: prod-cluster
+    uses: ./.github/workflows/_terraform.yml
+    with: { environment: prod, stack: addons, apply: true }
+
+  prod-app:
+    needs: prod-addons
+    uses: ./.github/workflows/_deploy-app.yml
+    with: { environment: prod }

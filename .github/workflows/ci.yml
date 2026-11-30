@@ -1,0 +1,83 @@
+# Pull request checks: static analysis first (cheap, no AWS), then plans per env.
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: lint & security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+
+      - name: terraform validate
+        run: |
+          for d in bootstrap terraform/cluster terraform/addons; do
+            echo "::group::$d"
+            terraform -chdir="$d" init -backend=false -input=false
+            terraform -chdir="$d" validate
+            echo "::endgroup::"
+          done
+
+      - uses: terraform-linters/setup-tflint@v4
+      - name: tflint
+        run: |
+          tflint --init
+          tflint --recursive --format compact
+
+      - name: checkov (IaC security)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: terraform,kubernetes,github_actions
+          skip_path: .terraform
+          download_external_modules: false
+          soft_fail_on: LOW
+
+      - name: kubeconform (manifest schema)
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz
+          for o in dev prod; do
+            kubectl kustomize "k8s/app/overlays/$o" | ./kubeconform -strict -summary -kubernetes-version 1.33.0
+          done
+
+  plan-cluster:
+    needs: static
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: ${{ fromJSON(vars.PROD_ENABLED == 'true' && '["dev","prod"]' || '["dev"]') }}
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      environment: ${{ matrix.environment }}
+      stack: cluster
+
+  plan-addons:
+    needs: static
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: ${{ fromJSON(vars.PROD_ENABLED == 'true' && '["dev","prod"]' || '["dev"]') }}
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      environment: ${{ matrix.environment }}
+      stack: addons

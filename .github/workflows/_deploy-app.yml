@@ -1,0 +1,64 @@
+# Reusable: deploy the demo workload with kustomize and smoke-test it via the ALB.
+name: _deploy-app
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: deploy app (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: app-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      CLUSTER: eksprod-${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          role-session-name: gha-deploy-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: kubeconfig
+        run: aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION"
+
+      - name: Server-side dry run
+        run: kubectl apply -k "k8s/app/overlays/${{ inputs.environment }}" --dry-run=server
+
+      - name: Apply
+        run: kubectl apply -k "k8s/app/overlays/${{ inputs.environment }}"
+
+      - name: Wait for rollout
+        run: |
+          kubectl -n demo rollout status deployment/web --timeout=300s
+          kubectl -n demo rollout status statefulset/redis --timeout=300s
+          kubectl -n demo get pvc
+
+      - name: Smoke test through the ALB
+        run: |
+          for i in $(seq 1 40); do
+            host=$(kubectl -n demo get ingress web -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+            if [ -n "$host" ] && curl -fsS -o /dev/null --max-time 5 "http://$host/"; then
+              echo "ALB healthy: http://$host/"
+              echo "### App URL: http://$host/" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "waiting for ALB ($i/40)..."; sleep 15
+          done
+          kubectl -n demo describe ingress web
+          kubectl -n kube-system logs deploy/aws-load-balancer-controller --tail=50
+          exit 1

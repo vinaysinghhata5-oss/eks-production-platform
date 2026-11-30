@@ -1,0 +1,81 @@
+# Manual teardown, in reverse dependency order. Order matters:
+#   1. delete the app  -> controllers remove the ALB and EBS volumes they created
+#   2. destroy addons  -> controllers gone only after their AWS resources are gone
+#   3. destroy cluster -> VPC deletes cleanly (no orphaned ALB ENIs/SGs blocking it)
+name: destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [dev, prod]
+        default: dev
+      confirm:
+        description: Type the environment name to confirm
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  destroy:
+    if: inputs.confirm == inputs.environment
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: ${{ inputs.environment }}
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      ENV: ${{ inputs.environment }}
+      CLUSTER: eksprod-${{ inputs.environment }}
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      TF_VAR_plan_role_arn: ${{ vars.AWS_PLAN_ROLE_ARN }}
+      TF_VAR_cluster_admin_arns: ${{ vars.EKS_ADMIN_ARNS || '[]' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          role-session-name: gha-destroy-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 3600
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: 1. Delete workloads (releases ALB + EBS volumes)
+        run: |
+          if aws eks describe-cluster --name "$CLUSTER" >/dev/null 2>&1; then
+            aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION"
+            kubectl delete -k "k8s/app/overlays/$ENV" --ignore-not-found --wait=true --timeout=10m
+            # StatefulSet PVCs are retained by design; delete them so EBS volumes go too.
+            kubectl delete pvc --all -n demo --ignore-not-found --wait=true || true
+            # Belt and braces: wait until no ALB for this cluster remains.
+            for _ in $(seq 1 30); do
+              n=$(aws elbv2 describe-load-balancers --query "length(LoadBalancers[?contains(LoadBalancerName, 'k8s-demo')])" --output text)
+              [ "$n" = "0" ] && break; echo "waiting for ALB deletion..."; sleep 10
+            done
+          fi
+
+      - name: 2. Destroy addons
+        run: |
+          if aws eks describe-cluster --name "$CLUSTER" >/dev/null 2>&1; then
+            terraform -chdir=terraform/addons init -backend-config="../../envs/$ENV/backend.hcl" \
+              -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="key=$ENV/addons.tfstate"
+            terraform -chdir=terraform/addons destroy -auto-approve -var-file="../../envs/$ENV/addons.tfvars"
+          fi
+
+      - name: 3. Destroy cluster + VPC
+        run: |
+          terraform -chdir=terraform/cluster init -backend-config="../../envs/$ENV/backend.hcl" \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="key=$ENV/cluster.tfstate"
+          terraform -chdir=terraform/cluster destroy -auto-approve -var-file="../../envs/$ENV/cluster.tfvars"

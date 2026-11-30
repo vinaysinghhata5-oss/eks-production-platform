@@ -1,0 +1,58 @@
+# Nightly drift detection: someone changed infra outside Terraform (console clicks)?
+name: drift
+
+on:
+  schedule:
+    - cron: "0 3 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [cluster, addons]
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      TF_VAR_plan_role_arn: ${{ vars.AWS_PLAN_ROLE_ARN }}
+      TF_VAR_cluster_admin_arns: ${{ vars.EKS_ADMIN_ARNS || '[]' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Skip if dev cluster is not deployed
+        id: pre
+        run: aws eks describe-cluster --name eksprod-dev >/dev/null 2>&1 || echo "skip=true" >> "$GITHUB_OUTPUT"
+      - uses: hashicorp/setup-terraform@v3
+        if: steps.pre.outputs.skip != 'true'
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+      - name: plan
+        id: plan
+        if: steps.pre.outputs.skip != 'true'
+        run: |
+          d=terraform/${{ matrix.stack }}
+          terraform -chdir=$d init -input=false -backend-config=../../envs/dev/backend.hcl \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="key=dev/${{ matrix.stack }}.tfstate"
+          set +e
+          terraform -chdir=$d plan -input=false -lock=false -detailed-exitcode -var-file=../../envs/dev/${{ matrix.stack }}.tfvars > plan.txt
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Open issue on drift
+        if: steps.plan.outputs.code == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "Drift detected: dev/${{ matrix.stack }}" \
+            --body "Nightly plan found changes made outside Terraform. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      - if: steps.plan.outputs.code == '1'
+        run: cat plan.txt && exit 1
