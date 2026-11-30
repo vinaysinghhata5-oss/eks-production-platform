@@ -32,3 +32,39 @@ variable "metrics_server_chart_version" {
   type        = string
   default     = "3.14.0"
 }
+
+variable "argocd_chart_version" {
+  description = "argo-cd Helm chart version (10.20.1 = Argo CD v3.6.3)."
+  type        = string
+  default     = "10.20.1"
+}
+
+variable "argocd_apps_chart_version" {
+  description = "argocd-apps Helm chart version (bootstraps the root app-of-apps)."
+  type        = string
+  default     = "2.0.9"
+}
+
+variable "gitops_repo_url" {
+  description = "Git repository Argo CD's root application tracks."
+  type        = string
+  default     = "https://github.com/vinaysinghhata5-oss/ecommerce-gitops.git"
+}
+
+variable "kube_prometheus_stack_chart_version" {
+  description = "kube-prometheus-stack Helm chart version."
+  type        = string
+  default     = "94.2.2"
+}
+
+variable "prometheus_retention" {
+  description = "How long Prometheus keeps metrics."
+  type        = string
+  default     = "7d"
+}
+
+variable "prometheus_storage_size" {
+  description = "Prometheus EBS volume size."
+  type        = string
+  default     = "10Gi"
+}
