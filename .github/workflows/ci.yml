@@ -78,3 +78,5 @@ jobs:
     with:
       environment: ${{ matrix.environment }}
       stack: addons
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }} # so the PR plan matches what deploy applies

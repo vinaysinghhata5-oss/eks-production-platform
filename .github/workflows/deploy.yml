@@ -33,6 +33,8 @@ jobs:
     needs: dev-cluster
     uses: ./.github/workflows/_terraform.yml
     with: { environment: dev, stack: addons, apply: true }
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   prod-cluster:
     needs: dev-addons
@@ -44,3 +46,5 @@ jobs:
     needs: prod-cluster
     uses: ./.github/workflows/_terraform.yml
     with: { environment: prod, stack: addons, apply: true }
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
