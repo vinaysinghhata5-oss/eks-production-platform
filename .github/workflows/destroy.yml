@@ -52,19 +52,25 @@ jobs:
           terraform_version: 1.17.2
           terraform_wrapper: false
 
-      - name: 1. Delete workloads (releases ALB + EBS volumes)
+      - name: 1. Delete workloads (controllers release ALBs + EBS volumes)
         run: |
-          if aws eks describe-cluster --name "$CLUSTER" >/dev/null 2>&1; then
-            aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION"
-            kubectl delete -k "k8s/app/overlays/$ENV" --ignore-not-found --wait=true --timeout=10m
-            # StatefulSet PVCs are retained by design; delete them so EBS volumes go too.
-            kubectl delete pvc --all -n demo --ignore-not-found --wait=true || true
-            # Belt and braces: wait until no ALB for this cluster remains.
-            for _ in $(seq 1 30); do
-              n=$(aws elbv2 describe-load-balancers --query "length(LoadBalancers[?contains(LoadBalancerName, 'k8s-demo')])" --output text)
-              [ "$n" = "0" ] && break; echo "waiting for ALB deletion..."; sleep 10
-            done
+          if ! aws eks describe-cluster --name "$CLUSTER" >/dev/null 2>&1; then exit 0; fi
+          aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION"
+          # Argo CD apps: delete root first (no finalizer) so it can't recreate its
+          # children, then the children; their finalizer cascades to the workloads.
+          if kubectl get crd applications.argoproj.io >/dev/null 2>&1; then
+            kubectl -n argocd delete application root --ignore-not-found --wait=true --timeout=2m
+            kubectl -n argocd delete applications --all --wait=true --timeout=10m
           fi
+          # App namespaces: removes StatefulSet PVCs so their EBS volumes are deleted too.
+          kubectl delete namespace ecommerce-dev ecommerce-prod demo --ignore-not-found --wait=true --timeout=10m
+          # Wait until no app-created ALB remains (the Terraform-managed webhook ALB goes in step 2).
+          for _ in $(seq 1 40); do
+            n=$(aws resourcegroupstaggingapi get-resources --resource-type-filters elasticloadbalancing:loadbalancer \
+                  --tag-filters "Key=elbv2.k8s.aws/cluster,Values=$CLUSTER" \
+                  --query "length(ResourceTagMappingList[?!(Tags[?Key=='ingress.k8s.aws/stack' && contains(Value, 'argocd/')])])" --output text)
+            [ "$n" = "0" ] && break; echo "waiting for app ALBs to be deleted ($n left)..."; sleep 15
+          done
 
       - name: 2. Destroy addons
         run: |
@@ -72,6 +78,9 @@ jobs:
             terraform -chdir=terraform/addons init -backend-config="../../envs/$ENV/backend.hcl" \
               -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="key=$ENV/addons.tfstate"
             terraform -chdir=terraform/addons destroy -auto-approve -var-file="../../envs/$ENV/addons.tfvars"
+            # Prometheus' StatefulSet PVC outlives the Helm release; delete it while the
+            # EBS CSI driver (cluster stack) can still remove the volume.
+            kubectl delete namespace monitoring --ignore-not-found --wait=true --timeout=5m
           fi
 
       - name: 3. Destroy cluster + VPC

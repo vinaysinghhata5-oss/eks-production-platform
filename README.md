@@ -39,7 +39,7 @@ flowchart TB
 |---|---|---|
 | `bootstrap/` | S3 state bucket (KMS, versioned, TLS-only), GitHub OIDC, plan role, per-env apply roles with guardrails | You, once, locally |
 | `terraform/cluster/` | VPC (flow logs, S3 endpoint, subnet tags), EKS (KMS secrets encryption, control-plane logs, access entries), managed node groups, addons: VPC CNI, CoreDNS, kube-proxy, Pod Identity agent, **EBS CSI driver** | CI |
-| `terraform/addons/` | **AWS Load Balancer Controller** (Helm + Pod Identity), default **gp3 StorageClass**, metrics-server | CI |
+| `terraform/addons/` | **AWS Load Balancer Controller** (Helm + Pod Identity), default **gp3 StorageClass**, metrics-server, **Argo CD** (+ root app-of-apps, webhook endpoint), **kube-prometheus-stack** (Prometheus, Alertmanager, Grafana) | CI |
 | `envs/<env>/` | `cluster.tfvars`, `addons.tfvars`, `backend.hcl` per environment | — |
 | `k8s/app/` | Kustomize demo: Deployment + HPA + PDB + ALB Ingress, StatefulSet with EBS volume | CI |
 | `.github/workflows/` | `ci` (PR), `deploy` (main), `destroy` (manual), `drift` (nightly) | — |
@@ -103,6 +103,20 @@ git push && gh pr create             # CI: static checks + plan comment on the P
 
 Access the cluster: `aws eks update-kubeconfig --region us-east-1 --name eksprod-dev`
 (your ARN must be in `EKS_ADMIN_ARNS`).
+
+## Argo CD and observability
+
+| | Access |
+|---|---|
+| Argo CD UI | `kubectl -n argocd port-forward svc/argocd-server 8080:80`, then http://localhost:8080 (user `admin`, password: `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' \| base64 -d`) |
+| Grafana | `kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80` (user `admin`, password: `terraform -chdir=terraform/addons output -raw grafana_admin_password`) |
+| Prometheus / Alertmanager | port-forward `svc/kube-prometheus-stack-prometheus 9090` / `svc/kube-prometheus-stack-alertmanager 9093` |
+| GitHub webhook | GitOps repo → Settings → Webhooks: URL = output `argocd_webhook_url`, content type JSON, secret = output `argocd_webhook_secret`, push events |
+
+Argo CD bootstraps itself: Terraform installs it and creates the `root` app-of-apps,
+which syncs everything under `argocd/` in the GitOps repo. Only `/api/webhook` is
+public; the UI stays private. Not yet done: SSO (needs an identity provider) and
+HTTPS (needs a domain + ACM certificate).
 
 ## Teardown
 
