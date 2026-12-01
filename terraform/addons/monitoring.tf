@@ -73,8 +73,8 @@ resource "helm_release" "kube_prometheus_stack" {
     grafana = {
       adminPassword = random_password.grafana_admin.result
       resources = {
-        requests = { cpu = "50m", memory = "128Mi" }
-        limits   = { memory = "256Mi" }
+        requests = { cpu = "50m", memory = "256Mi" }
+        limits   = { memory = "512Mi" }
       }
       sidecar = {
         dashboards = {
