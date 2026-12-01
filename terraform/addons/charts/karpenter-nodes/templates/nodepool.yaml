@@ -1,0 +1,36 @@
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: default
+spec:
+  template:
+    metadata:
+      labels:
+        node-provisioner: karpenter
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: default
+      requirements:
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"] # images are built for linux/amd64
+        - key: kubernetes.io/os
+          operator: In
+          values: ["linux"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: {{ toJson .Values.capacityTypes }}
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: {{ toJson .Values.instanceTypes }}
+      expireAfter: {{ .Values.expireAfter }} # recycle nodes (patches, fresh AMI)
+  # Hard ceiling on what Karpenter may add on top of the managed node group.
+  limits:
+    cpu: {{ .Values.cpuLimit | quote }}
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: {{ .Values.consolidateAfter }}
+    budgets:
+      - nodes: "1" # replace/remove at most one node at a time

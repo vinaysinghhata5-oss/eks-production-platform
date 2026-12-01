@@ -40,7 +40,7 @@ flowchart TB
 |---|---|---|
 | `bootstrap/` | S3 state bucket (KMS, versioned, TLS-only), GitHub OIDC, plan role, per-env apply roles with guardrails | You, once, locally |
 | `terraform/cluster/` | VPC (flow logs, S3 endpoint, subnet tags), EKS (KMS secrets encryption, control-plane logs, access entries), managed node groups, addons: VPC CNI, CoreDNS, kube-proxy, Pod Identity agent, **EBS CSI driver** | CI |
-| `terraform/addons/` | **AWS Load Balancer Controller** (Helm + Pod Identity), default **gp3 StorageClass**, metrics-server, **Argo CD** (+ root app-of-apps, webhook endpoint), **kube-prometheus-stack** (Prometheus, Alertmanager, Grafana) | CI |
+| `terraform/addons/` | **AWS Load Balancer Controller** (Helm + Pod Identity), default **gp3 StorageClass**, metrics-server, **Argo CD** (+ root app-of-apps, webhook endpoint), **kube-prometheus-stack** (Prometheus, Alertmanager, Grafana), **Karpenter** (node autoscaling: EC2NodeClass + NodePool) | CI |
 | `envs/<env>/` | `cluster.tfvars`, `addons.tfvars`, `backend.hcl` per environment | — |
 | `.github/workflows/` | `ci` (PR), `deploy` (main), `destroy` (manual), `drift` (nightly) | — |
 
