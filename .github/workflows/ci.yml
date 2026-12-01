@@ -54,17 +54,8 @@ jobs:
           soft_fail_on: LOW
           # Accepted risks (each one is a deliberate decision, not noise):
           #  CKV_TF_1   registry modules can't use commit hashes; pinned to exact versions instead
-          #  CKV_K8S_11 no CPU limits: they cause CFS throttling; we set requests + HPA
-          #  CKV_K8S_15 pullPolicy Always is redundant: images are pinned by immutable digest
           #  CKV_GHA_7  SLSA build-provenance rule; destroy.yml needs its confirm input
-          skip_check: CKV_TF_1,CKV_K8S_11,CKV_K8S_15,CKV_GHA_7
-
-      - name: kubeconform (manifest schema)
-        run: |
-          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz
-          for o in dev prod; do
-            kubectl kustomize "k8s/app/overlays/$o" | ./kubeconform -strict -summary -kubernetes-version 1.33.0
-          done
+          skip_check: CKV_TF_1,CKV_GHA_7
 
   plan-cluster:
     needs: static

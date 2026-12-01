@@ -63,7 +63,7 @@ jobs:
             kubectl -n argocd delete applications --all --wait=true --timeout=10m
           fi
           # App namespaces: removes StatefulSet PVCs so their EBS volumes are deleted too.
-          kubectl delete namespace ecommerce-dev ecommerce-prod demo --ignore-not-found --wait=true --timeout=10m
+          kubectl delete namespace ecommerce-dev ecommerce-prod --ignore-not-found --wait=true --timeout=10m
           # Wait until no app-created ALB remains (the Terraform-managed webhook ALB goes in step 2).
           for _ in $(seq 1 40); do
             n=$(aws resourcegroupstaggingapi get-resources --resource-type-filters elasticloadbalancing:loadbalancer \
