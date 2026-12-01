@@ -112,15 +112,24 @@ data "aws_iam_policy_document" "cloudops_readonly" {
     actions   = ["ce:GetCostAndUsage", "ce:GetCostForecast"]
     resources = ["*"]
   }
+  # Describe/List APIs below don't support resource-level permissions, so "*" is required.
   statement {
     sid = "InventoryRead"
     actions = [
       "ec2:DescribeInstances", "ec2:DescribeNatGateways", "ec2:DescribeVolumes", "ec2:DescribeAddresses",
-      "elasticloadbalancing:DescribeLoadBalancers",
-      "eks:ListClusters", "eks:DescribeCluster", "eks:ListNodegroups", "eks:DescribeNodegroup",
-      "eks:ListAddons", "eks:DescribeAddon",
+      "elasticloadbalancing:DescribeLoadBalancers", "eks:ListClusters",
     ]
     resources = ["*"]
+  }
+  # EKS reads are scoped to THIS cluster, its node groups and add-ons.
+  statement {
+    sid     = "ThisClusterRead"
+    actions = ["eks:DescribeCluster", "eks:ListNodegroups", "eks:DescribeNodegroup", "eks:ListAddons", "eks:DescribeAddon"]
+    resources = [
+      data.aws_eks_cluster.this.arn,
+      "arn:aws:eks:${var.region}:${data.aws_caller_identity.current.account_id}:nodegroup/${local.cluster_name}/*",
+      "arn:aws:eks:${var.region}:${data.aws_caller_identity.current.account_id}:addon/${local.cluster_name}/*",
+    ]
   }
   # Explicit denies win over any Allow attached later by mistake: the agent can
   # see that things exist, never read their data or credentials, never act.
