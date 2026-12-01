@@ -67,7 +67,7 @@ resource "helm_release" "aws_load_balancer_controller" {
       }
     }]
     resources = {
-      requests = { cpu = "100m", memory = "128Mi" }
+      requests = { cpu = "50m", memory = "128Mi" } # cpu: peak ~2m measured
       limits   = { memory = "256Mi" }
     }
   })]
@@ -115,5 +115,10 @@ resource "helm_release" "metrics_server" {
   values = [yamlencode({
     replicas            = 2
     podDisruptionBudget = { enabled = true, maxUnavailable = 1 }
+    # Chart default requests 100m/200Mi per replica; measured ~3m / 21Mi.
+    resources = {
+      requests = { cpu = "50m", memory = "64Mi" }
+      limits   = { memory = "256Mi" }
+    }
   })]
 }
