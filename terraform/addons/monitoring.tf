@@ -64,7 +64,8 @@ resource "helm_release" "kube_prometheus_stack" {
         ruleSelectorNilUsesHelmValues           = false
         probeSelectorNilUsesHelmValues          = false
         resources = {
-          requests = { cpu = "200m", memory = "768Mi" }
+          # cpu: peak ~20m measured; 100m leaves room for compaction bursts (limits stay unset: no throttling)
+          requests = { cpu = "100m", memory = "768Mi" }
           limits   = { memory = "2Gi" }
         }
         storageSpec = {

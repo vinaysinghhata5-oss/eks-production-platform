@@ -72,7 +72,7 @@ resource "helm_release" "argocd" {
         serviceMonitor = { enabled = true }
       }
       resources = {
-        requests = { cpu = "100m", memory = "256Mi" }
+        requests = { cpu = "50m", memory = "256Mi" } # cpu: peak ~12m measured at this app count
         limits   = { memory = "1Gi" }
       }
     }
