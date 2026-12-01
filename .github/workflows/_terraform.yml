@@ -23,6 +23,13 @@ on:
       SLACK_WEBHOOK_URL:
         description: Slack incoming webhook for Alertmanager (addons stack)
         required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        description: Claude credential for the cloudops agent (addons stack)
+        required: false
+      CLOUDOPS_SLACK_BOT_TOKEN:
+        required: false
+      CLOUDOPS_SLACK_APP_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -41,6 +48,9 @@ env:
   # Declared sensitive in terraform/addons (masked in plans and PR comments);
   # the cluster stack doesn't declare it and ignores it.
   TF_VAR_slack_webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
+  TF_VAR_claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+  TF_VAR_cloudops_slack_bot_token: ${{ secrets.CLOUDOPS_SLACK_BOT_TOKEN }}
+  TF_VAR_cloudops_slack_app_token: ${{ secrets.CLOUDOPS_SLACK_APP_TOKEN }}
 
 jobs:
   plan:

@@ -35,6 +35,9 @@ jobs:
     with: { environment: dev, stack: addons, apply: true }
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CLOUDOPS_SLACK_BOT_TOKEN: ${{ secrets.CLOUDOPS_SLACK_BOT_TOKEN }}
+      CLOUDOPS_SLACK_APP_TOKEN: ${{ secrets.CLOUDOPS_SLACK_APP_TOKEN }}
 
   prod-cluster:
     needs: dev-addons
@@ -48,3 +51,6 @@ jobs:
     with: { environment: prod, stack: addons, apply: true }
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CLOUDOPS_SLACK_BOT_TOKEN: ${{ secrets.CLOUDOPS_SLACK_BOT_TOKEN }}
+      CLOUDOPS_SLACK_APP_TOKEN: ${{ secrets.CLOUDOPS_SLACK_APP_TOKEN }}

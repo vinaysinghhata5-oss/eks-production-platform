@@ -24,6 +24,9 @@ jobs:
       TF_VAR_plan_role_arn: ${{ vars.AWS_PLAN_ROLE_ARN }}
       TF_VAR_cluster_admin_arns: ${{ vars.EKS_ADMIN_ARNS || '[]' }}
       TF_VAR_slack_webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }} # else drift would report the webhook as removed
+      TF_VAR_claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      TF_VAR_cloudops_slack_bot_token: ${{ secrets.CLOUDOPS_SLACK_BOT_TOKEN }}
+      TF_VAR_cloudops_slack_app_token: ${{ secrets.CLOUDOPS_SLACK_APP_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: aws-actions/configure-aws-credentials@v5
