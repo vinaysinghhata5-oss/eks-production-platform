@@ -75,3 +75,24 @@ variable "slack_webhook_url" {
   default     = ""
   sensitive   = true
 }
+
+variable "claude_code_oauth_token" {
+  description = "Claude credential for the cloudops agent (from `claude setup-token`); GitHub secret CLAUDE_CODE_OAUTH_TOKEN."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "cloudops_slack_bot_token" {
+  description = "cloudops Slack app bot token (xoxb-…); GitHub secret CLOUDOPS_SLACK_BOT_TOKEN."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "cloudops_slack_app_token" {
+  description = "cloudops Slack app-level token for Socket Mode (xapp-…); GitHub secret CLOUDOPS_SLACK_APP_TOKEN."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

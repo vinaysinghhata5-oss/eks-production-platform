@@ -80,3 +80,6 @@ jobs:
       stack: addons
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }} # so the PR plan matches what deploy applies
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CLOUDOPS_SLACK_BOT_TOKEN: ${{ secrets.CLOUDOPS_SLACK_BOT_TOKEN }}
+      CLOUDOPS_SLACK_APP_TOKEN: ${{ secrets.CLOUDOPS_SLACK_APP_TOKEN }}
