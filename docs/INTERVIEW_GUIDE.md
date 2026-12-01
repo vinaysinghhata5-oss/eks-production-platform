@@ -3,10 +3,12 @@
 ## 60-second pitch
 "I built an EKS platform with Terraform where nothing is clicked in the console and
 no one holds AWS keys. GitHub Actions authenticates with OIDC. PRs get a read-only
-plan posted as a comment, plus fmt/validate/tflint/checkov/kubeconform. Merging
-applies the saved plan to dev, deploys a workload and smoke-tests it through an ALB,
-then promotes to prod behind environment approvals. The cluster has the AWS Load
-Balancer Controller and EBS CSI driver, both using EKS Pod Identity."
+plan posted as a comment, plus fmt/validate/tflint/checkov. Merging
+applies the saved plan to dev, then promotes to prod behind environment approvals.
+The platform installs the AWS Load Balancer Controller and EBS CSI driver (both on
+EKS Pod Identity), Argo CD and Prometheus/Grafana. Applications are not pushed by
+this pipeline: Argo CD pulls them from a separate GitOps repo, where a PostSync
+smoke test checks every deploy."
 
 ## Likely questions
 

@@ -1,6 +1,8 @@
 # Merge to main => promote through environments:
-#   dev:  cluster -> addons -> app   (auto)
-#   prod: cluster -> addons -> app   (each apply waits for required reviewers)
+#   dev:  cluster -> addons   (auto)
+#   prod: cluster -> addons   (each apply waits for required reviewers)
+# Workloads are not deployed here: Argo CD (installed by addons) syncs them
+# from the ecommerce-gitops repo.
 name: deploy
 
 on:
@@ -9,7 +11,6 @@ on:
     paths:
       - "terraform/**"
       - "envs/**"
-      - "k8s/**"
       - ".github/workflows/**"
   workflow_dispatch:
 
@@ -33,13 +34,8 @@ jobs:
     uses: ./.github/workflows/_terraform.yml
     with: { environment: dev, stack: addons, apply: true }
 
-  dev-app:
-    needs: dev-addons
-    uses: ./.github/workflows/_deploy-app.yml
-    with: { environment: dev }
-
   prod-cluster:
-    needs: dev-app
+    needs: dev-addons
     if: vars.PROD_ENABLED == 'true'
     uses: ./.github/workflows/_terraform.yml
     with: { environment: prod, stack: cluster, apply: true }
@@ -48,8 +44,3 @@ jobs:
     needs: prod-cluster
     uses: ./.github/workflows/_terraform.yml
     with: { environment: prod, stack: addons, apply: true }
-
-  prod-app:
-    needs: prod-addons
-    uses: ./.github/workflows/_deploy-app.yml
-    with: { environment: prod }

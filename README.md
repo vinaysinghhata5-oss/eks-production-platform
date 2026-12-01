@@ -1,16 +1,17 @@
 # eks-production-platform
 
 Production-style Amazon EKS platform with Terraform and GitHub Actions:
-**VPC → EKS → AWS Load Balancer Controller + EBS CSI driver → workload**, promoted
+**VPC → EKS → AWS Load Balancer Controller + EBS CSI driver → Argo CD + monitoring**;
+workloads are delivered by Argo CD from the `ecommerce-gitops` repo, promoted
 dev → prod through pull requests with no static AWS keys anywhere.
 
 ```mermaid
 flowchart LR
   dev[Developer] -->|PR| gh[GitHub]
-  gh -->|ci.yml: fmt, validate, tflint, checkov, kubeconform, plan| pr[PR plan comment]
+  gh -->|ci.yml: fmt, validate, tflint, checkov, plan| pr[PR plan comment]
   pr -->|review + merge| main[main]
-  main -->|deploy.yml| d1[dev: cluster → addons → app]
-  d1 -->|required reviewers| p1[prod: cluster → addons → app]
+  main -->|deploy.yml| d1[dev: cluster → addons]
+  d1 -->|required reviewers| p1[prod: cluster → addons]
   gh -. OIDC, short-lived creds .-> aws[(AWS)]
 ```
 
@@ -22,7 +23,7 @@ flowchart TB
     end
     subgraph priv[Private subnets]
       nodes[Managed node group\nAL2023, IMDSv2, gp3 root]
-      web[web pods] ; redis[(redis + EBS gp3 PV)]
+      web[app pods] ; redis[(redis + EBS gp3 PV)]
     end
     subgraph intra[Intra subnets]
       cp[EKS control-plane ENIs]
@@ -41,7 +42,6 @@ flowchart TB
 | `terraform/cluster/` | VPC (flow logs, S3 endpoint, subnet tags), EKS (KMS secrets encryption, control-plane logs, access entries), managed node groups, addons: VPC CNI, CoreDNS, kube-proxy, Pod Identity agent, **EBS CSI driver** | CI |
 | `terraform/addons/` | **AWS Load Balancer Controller** (Helm + Pod Identity), default **gp3 StorageClass**, metrics-server, **Argo CD** (+ root app-of-apps, webhook endpoint), **kube-prometheus-stack** (Prometheus, Alertmanager, Grafana) | CI |
 | `envs/<env>/` | `cluster.tfvars`, `addons.tfvars`, `backend.hcl` per environment | — |
-| `k8s/app/` | Kustomize demo: Deployment + HPA + PDB + ALB Ingress, StatefulSet with EBS volume | CI |
 | `.github/workflows/` | `ci` (PR), `deploy` (main), `destroy` (manual), `drift` (nightly) | — |
 
 ## Why it is built this way
@@ -97,7 +97,7 @@ flowchart TB
 git checkout -b feat/bump-nodes      # change envs/dev/cluster.tfvars
 git push && gh pr create             # CI: static checks + plan comment on the PR
 # review the plan → merge
-# deploy.yml: dev cluster → dev addons → dev app (smoke test via ALB)
+# deploy.yml: dev cluster → dev addons (Argo CD then syncs the apps)
 #             prod … waits for approval at every apply
 ```
 
