@@ -29,6 +29,27 @@ resource "kubernetes_secret_v1" "alertmanager_slack" {
   }
 }
 
+# Shared secret for Alertmanager -> cloudops (the NetworkPolicy is the first gate,
+# this token the second). Alertmanager reads it from a mounted file.
+resource "random_password" "cloudops_alert_webhook" {
+  length  = 40
+  special = false
+}
+
+locals {
+  cloudops_token_file = "/etc/alertmanager/secrets/alertmanager-cloudops/token"
+}
+
+resource "kubernetes_secret_v1" "alertmanager_cloudops" {
+  metadata {
+    name      = "alertmanager-cloudops"
+    namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
+  }
+  data = {
+    token = random_password.cloudops_alert_webhook.result
+  }
+}
+
 resource "random_password" "grafana_admin" {
   length  = 24
   special = false
@@ -82,7 +103,10 @@ resource "helm_release" "kube_prometheus_stack" {
 
     alertmanager = {
       alertmanagerSpec = {
-        secrets = [kubernetes_secret_v1.alertmanager_slack.metadata[0].name]
+        secrets = [
+          kubernetes_secret_v1.alertmanager_slack.metadata[0].name,
+          kubernetes_secret_v1.alertmanager_cloudops.metadata[0].name,
+        ]
         resources = {
           requests = { cpu = "10m", memory = "32Mi" }
           limits   = { memory = "128Mi" }
@@ -102,6 +126,8 @@ resource "helm_release" "kube_prometheus_stack" {
           repeat_interval = "4h"
           routes = concat(
             [{ receiver = "null", matchers = ["alertname=~\"Watchdog|InfoInhibitor\""] }],
+            # cloudops gets a copy (continue = true) and investigates; Slack still gets the alert itself.
+            var.cloudops_alerts_enabled ? [{ receiver = "cloudops", matchers = ["severity=~\"critical|warning\""], continue = true }] : [],
             local.slack_enabled ? [{ receiver = "slack", matchers = ["severity=~\"critical|warning\""] }] : [],
           )
         }
@@ -120,6 +146,17 @@ resource "helm_release" "kube_prometheus_stack" {
               title         = "{{ template \"slack.eksprod.title\" . }}"
               text          = "{{ template \"slack.eksprod.text\" . }}"
               color         = "{{ if eq .Status \"firing\" }}{{ if eq .CommonLabels.severity \"critical\" }}danger{{ else }}warning{{ end }}{{ else }}good{{ end }}"
+            }]
+          }] : [],
+          var.cloudops_alerts_enabled ? [{
+            name = "cloudops"
+            webhook_configs = [{
+              url           = "http://cloudops.${local.cloudops_ns}.svc:8080/alertmanager"
+              send_resolved = false # it investigates firing alerts only
+              max_alerts    = 10
+              http_config = {
+                authorization = { type = "Bearer", credentials_file = local.cloudops_token_file }
+              }
             }]
           }] : [],
         )

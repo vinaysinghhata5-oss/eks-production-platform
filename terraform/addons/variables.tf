@@ -96,3 +96,9 @@ variable "cloudops_slack_app_token" {
   default     = ""
   sensitive   = true
 }
+
+variable "cloudops_alerts_enabled" {
+  description = "Send critical/warning alerts to the cloudops agent for automatic read-only investigation."
+  type        = bool
+  default     = true
+}

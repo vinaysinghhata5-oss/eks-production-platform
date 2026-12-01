@@ -185,5 +185,6 @@ resource "kubernetes_secret_v1" "cloudops" {
     CLAUDE_CODE_OAUTH_TOKEN = var.claude_code_oauth_token
     SLACK_BOT_TOKEN         = var.cloudops_slack_bot_token
     SLACK_APP_TOKEN         = var.cloudops_slack_app_token
+    ALERT_WEBHOOK_TOKEN     = random_password.cloudops_alert_webhook.result # same value Alertmanager sends
   }
 }
