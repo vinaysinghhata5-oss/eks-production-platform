@@ -58,10 +58,25 @@ first, one minor at a time), then managed node groups roll with
 `max_unavailable_percentage = 33`. PDBs (`minAvailable: 1`) and
 `maxUnavailable: 0` rollouts keep the app serving. Check deprecated APIs first.
 
-**What would you add next?** Karpenter for node autoscaling, ExternalDNS + ACM
-for HTTPS, External Secrets Operator, ArgoCD (GitOps) for apps, Prometheus/Grafana
-or CloudWatch Container Insights, network policies (VPC CNI), private API endpoint
-with self-hosted runners, and AWS Organizations with SCPs and per-env accounts.
+**How does node autoscaling work?** Karpenter watches for Pending pods and
+launches a right-sized EC2 node directly (no node-group/ASG round trip), usually
+in under a minute; it consolidates empty or underused nodes away. Guardrails: the
+NodePool allows only x86 free-plan types (`m7i-flex.large`, `c7i-flex.large`),
+on-demand, and a 4-vCPU ceiling, so autoscaling can't become a surprise bill. The
+AMI is pinned (`al2023@vYYYYMMDD`) and bumped by PR; nodes expire after 30 days.
+Karpenter itself runs on the managed node group (never on nodes it manages), gets
+AWS credentials via Pod Identity, and an SQS queue + EventBridge rules let it drain
+nodes before Spot interruptions or maintenance. CRDs are a separate Helm release
+because Helm never upgrades CRDs inside a chart.
+
+**Gotcha: teardown.** Karpenter's instances aren't in Terraform state. `destroy`
+deletes the NodePool and waits for NodeClaims to disappear (Karpenter terminates
+them) before removing Karpenter, then terminates any tagged leftovers, otherwise
+they keep billing and their ENIs block the VPC delete.
+
+**What would you add next?** ExternalDNS + ACM for HTTPS, External Secrets
+Operator, Kyverno admission policies + cosign image verification, private API
+endpoint with self-hosted runners, and AWS Organizations with SCPs and per-env accounts.
 
 ## Trade-offs to own
 - Public API endpoint (IAM-authenticated) so GitHub-hosted runners can reach it.

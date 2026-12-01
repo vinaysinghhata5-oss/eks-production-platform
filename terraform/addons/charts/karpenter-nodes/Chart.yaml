@@ -1,0 +1,5 @@
+apiVersion: v2
+name: karpenter-nodes
+description: EC2NodeClass + NodePool for this cluster (local chart so Terraform can apply CRs whose CRDs are installed in the same run)
+type: application
+version: 1.0.0

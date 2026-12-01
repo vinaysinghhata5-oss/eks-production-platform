@@ -102,3 +102,46 @@ variable "cloudops_alerts_enabled" {
   type        = bool
   default     = true
 }
+
+# ------------------------------- Karpenter -----------------------------------
+variable "karpenter_chart_version" {
+  description = "Karpenter and karpenter-crd chart version (kept identical)."
+  type        = string
+  default     = "1.15.3"
+}
+
+variable "karpenter_replicas" {
+  description = "Karpenter controller replicas (leader election; 2 for HA)."
+  type        = number
+  default     = 2
+}
+
+variable "karpenter_ami_alias" {
+  description = "Pinned EKS AL2023 AMI release for Karpenter nodes (al2023@vYYYYMMDD). Bump via PR."
+  type        = string
+  default     = "al2023@v20261119"
+}
+
+variable "karpenter_instance_types" {
+  description = "Instance types Karpenter may launch."
+  type        = list(string)
+  default     = ["m7i-flex.large", "c7i-flex.large"]
+}
+
+variable "karpenter_capacity_types" {
+  description = "on-demand and/or spot."
+  type        = list(string)
+  default     = ["on-demand"]
+}
+
+variable "karpenter_cpu_limit" {
+  description = "Max total vCPU of Karpenter-launched nodes (cost ceiling)."
+  type        = number
+  default     = 4
+}
+
+variable "karpenter_node_disk_gb" {
+  description = "Root volume size for Karpenter nodes."
+  type        = number
+  default     = 20
+}

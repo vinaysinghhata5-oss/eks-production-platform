@@ -72,6 +72,27 @@ jobs:
             [ "$n" = "0" ] && break; echo "waiting for app ALBs to be deleted ($n left)..."; sleep 15
           done
 
+      # Karpenter's EC2 instances are not in Terraform state. Remove them while the
+      # controller still runs (it drains + terminates them), or they'd keep billing
+      # and their ENIs would block the VPC destroy.
+      - name: 1b. Remove Karpenter nodes
+        run: |
+          if ! aws eks describe-cluster --name "$CLUSTER" >/dev/null 2>&1; then exit 0; fi
+          if kubectl get crd nodepools.karpenter.sh >/dev/null 2>&1; then
+            kubectl delete nodepools --all --wait=true --timeout=10m
+            kubectl wait --for=delete nodeclaims --all --timeout=10m || true
+          fi
+          # Safety net: terminate anything Karpenter launched for this cluster that is still alive.
+          ids=$(aws ec2 describe-instances \
+                  --filters "Name=tag:karpenter.sh/discovery,Values=$CLUSTER" "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+                  --query 'Reservations[].Instances[].InstanceId' --output text)
+          read -ra ids_arr <<< "$ids"
+          if [ "${#ids_arr[@]}" -gt 0 ]; then
+            echo "terminating leftover Karpenter instances: ${ids_arr[*]}"
+            aws ec2 terminate-instances --instance-ids "${ids_arr[@]}" >/dev/null
+            aws ec2 wait instance-terminated --instance-ids "${ids_arr[@]}"
+          fi
+
       - name: 2. Destroy addons
         run: |
           if aws eks describe-cluster --name "$CLUSTER" >/dev/null 2>&1; then
