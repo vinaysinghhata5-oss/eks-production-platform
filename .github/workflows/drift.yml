@@ -23,6 +23,7 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
       TF_VAR_plan_role_arn: ${{ vars.AWS_PLAN_ROLE_ARN }}
       TF_VAR_cluster_admin_arns: ${{ vars.EKS_ADMIN_ARNS || '[]' }}
+      TF_VAR_slack_webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }} # else drift would report the webhook as removed
     steps:
       - uses: actions/checkout@v5
       - uses: aws-actions/configure-aws-credentials@v5

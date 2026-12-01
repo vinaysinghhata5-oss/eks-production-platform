@@ -19,6 +19,10 @@ on:
       apply:
         type: boolean
         default: false
+    secrets:
+      SLACK_WEBHOOK_URL:
+        description: Slack incoming webhook for Alertmanager (addons stack)
+        required: false
 
 permissions:
   contents: read
@@ -34,6 +38,9 @@ env:
   VAR_FILE: ../../envs/${{ inputs.environment }}/${{ inputs.stack }}.tfvars
   TF_VAR_plan_role_arn: ${{ vars.AWS_PLAN_ROLE_ARN }}
   TF_VAR_cluster_admin_arns: ${{ vars.EKS_ADMIN_ARNS || '[]' }}
+  # Declared sensitive in terraform/addons (masked in plans and PR comments);
+  # the cluster stack doesn't declare it and ignores it.
+  TF_VAR_slack_webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
 
 jobs:
   plan:
@@ -133,7 +140,7 @@ jobs:
         with:
           name: tfplan-${{ inputs.environment }}-${{ inputs.stack }}
           path: ${{ env.STACK_DIR }}/tfplan
-          retention-days: 3
+          retention-days: 1 # the saved plan holds sensitive values (e.g. the Slack webhook) in plaintext
 
   apply:
     name: apply (${{ inputs.environment }}/${{ inputs.stack }})

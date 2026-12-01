@@ -9,6 +9,26 @@ resource "kubernetes_namespace_v1" "monitoring" {
   }
 }
 
+locals {
+  # Only "is it set?" is exposed; the URL itself stays sensitive. Without
+  # nonsensitive() the whole Helm values blob would be hidden in plans.
+  slack_enabled = nonsensitive(var.slack_webhook_url != "")
+
+  # Alertmanager reads the URL from this mounted file, so it never appears in the
+  # Helm values or the Alertmanager config Secret.
+  slack_webhook_file = "/etc/alertmanager/secrets/alertmanager-slack/webhook-url"
+}
+
+resource "kubernetes_secret_v1" "alertmanager_slack" {
+  metadata {
+    name      = "alertmanager-slack"
+    namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
+  }
+  data = {
+    "webhook-url" = var.slack_webhook_url
+  }
+}
+
 resource "random_password" "grafana_admin" {
   length  = 24
   special = false
@@ -61,13 +81,62 @@ resource "helm_release" "kube_prometheus_stack" {
 
     alertmanager = {
       alertmanagerSpec = {
+        secrets = [kubernetes_secret_v1.alertmanager_slack.metadata[0].name]
         resources = {
           requests = { cpu = "10m", memory = "32Mi" }
           limits   = { memory = "128Mi" }
         }
       }
-      # Routes alerts nowhere until a receiver (Slack/PagerDuty/email) is configured;
-      # they are still visible in Alertmanager and Grafana.
+
+      # critical/warning -> Slack (#infra, the channel the webhook was created for).
+      # Watchdog (always firing, proves the pipeline works), InfoInhibitor and
+      # info-level alerts -> null. Without a webhook everything goes to null.
+      config = {
+        global = { resolve_timeout = "5m" }
+        route = {
+          receiver        = "null"
+          group_by        = ["namespace", "alertname"]
+          group_wait      = "30s"
+          group_interval  = "5m"
+          repeat_interval = "4h"
+          routes = concat(
+            [{ receiver = "null", matchers = ["alertname=~\"Watchdog|InfoInhibitor\""] }],
+            local.slack_enabled ? [{ receiver = "slack", matchers = ["severity=~\"critical|warning\""] }] : [],
+          )
+        }
+        inhibit_rules = [
+          { source_matchers = ["severity=\"critical\""], target_matchers = ["severity=~\"warning|info\""], equal = ["namespace", "alertname"] },
+          { source_matchers = ["severity=\"warning\""], target_matchers = ["severity=\"info\""], equal = ["namespace", "alertname"] },
+          { source_matchers = ["alertname=\"InfoInhibitor\""], target_matchers = ["severity=\"info\""], equal = ["namespace"] },
+        ]
+        receivers = concat(
+          [{ name = "null" }],
+          local.slack_enabled ? [{
+            name = "slack"
+            slack_configs = [{
+              api_url_file  = local.slack_webhook_file
+              send_resolved = true
+              title         = "{{ template \"slack.eksprod.title\" . }}"
+              text          = "{{ template \"slack.eksprod.text\" . }}"
+              color         = "{{ if eq .Status \"firing\" }}{{ if eq .CommonLabels.severity \"critical\" }}danger{{ else }}warning{{ end }}{{ else }}good{{ end }}"
+            }]
+          }] : [],
+        )
+        templates = ["/etc/alertmanager/config/*.tmpl"]
+      }
+
+      templateFiles = {
+        "slack.tmpl" = <<-EOT
+          {{ define "slack.eksprod.title" -}}
+          [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }}){{ with .CommonLabels.namespace }} · {{ . }}{{ end }} · ${local.cluster_name}
+          {{- end }}
+          {{ define "slack.eksprod.text" -}}
+          {{ range .Alerts }}• *{{ .Annotations.summary }}*{{ with .Annotations.description }}
+            {{ . }}{{ end }}{{ with .Annotations.runbook_url }} <{{ . }}|runbook>{{ end }}
+          {{ end }}
+          {{- end }}
+        EOT
+      }
     }
 
     grafana = {

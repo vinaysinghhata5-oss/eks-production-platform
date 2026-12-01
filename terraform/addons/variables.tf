@@ -68,3 +68,10 @@ variable "prometheus_storage_size" {
   type        = string
   default     = "10Gi"
 }
+
+variable "slack_webhook_url" {
+  description = "Slack incoming-webhook URL for Alertmanager (#infra). Comes from the GitHub secret SLACK_WEBHOOK_URL via TF_VAR_; empty = alerts are not sent anywhere."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
